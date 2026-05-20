@@ -1,0 +1,55 @@
+# =============================================================================
+# colosseum-eks-build.container
+# Podman quadlet — automated Fedora 44 EKS node AMI rebuild
+#
+# Install to:
+#   /etc/containers/systemd/colosseum-eks-build.container
+#
+# Manage with:
+#   systemctl daemon-reload
+#   systemctl start colosseum-eks-build.service    # one-shot manual trigger
+#   systemctl start colosseum-eks-build.timer      # enable scheduled builds
+# =============================================================================
+
+[Unit]
+Description=Colosseum EKS Node Image Builder
+Documentation=https://github.com/davdunc/colosseum-eks-node
+# Don't start during trading hours (market open: 09:30–16:00 ET = 14:30–21:00 UTC)
+# Timer handles scheduling; this unit is triggered on-demand or by timer.
+
+[Container]
+Image=quay.io/centos-bootc/bootc-image-builder:latest
+Pull=newer
+
+# Privileged is required by bootc-image-builder (osbuild needs loop devices)
+PodmanArgs=--privileged --security-opt label=type:unconfined_t
+
+# Mount AWS credentials (read-only)
+Volume=%h/.aws:/root/.aws:ro,z
+
+# Mount build config
+Volume=/etc/colosseum/eks-node/config.toml:/config.toml:ro,z
+
+# Share container storage so the source image doesn't need to be re-pulled
+Volume=/var/lib/containers/storage:/var/lib/containers/storage
+
+# Pass build parameters as environment
+Environment=AWS_REGION=us-east-1
+Environment=K8S_VERSION=1.33
+
+# The actual bootc-image-builder invocation
+Exec=--type ami \
+     --config /config.toml \
+     --aws-ami-name colosseum-eks-node-f44 \
+     --aws-bucket colosseum-eks-ami-builds \
+     --aws-region us-east-1 \
+     ghcr.io/davdunc/colosseum-eks-node:f44
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3600
+# Log to journald with a recognizable identifier
+SyslogIdentifier=colosseum-eks-build
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,24 @@
+# =============================================================================
+# colosseum-eks-build.timer
+# Quadlet timer — triggers AMI rebuild weekly on Sunday at 02:00 UTC
+# (well outside US market hours)
+#
+# Install alongside colosseum-eks-build.container in:
+#   /etc/containers/systemd/
+# =============================================================================
+
+[Unit]
+Description=Weekly Colosseum EKS Node AMI rebuild
+# Require the container unit
+Requires=colosseum-eks-build.service
+
+[Timer]
+# Weekly Sunday 02:00 UTC
+OnCalendar=Sun *-*-* 02:00:00 UTC
+# If the system was off at the scheduled time, run shortly after next boot
+Persistent=true
+# Add random delay up to 30 min to avoid thundering-herd on shared builders
+RandomizedDelaySec=1800
+
+[Install]
+WantedBy=timers.target

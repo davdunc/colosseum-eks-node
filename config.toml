@@ -1,0 +1,54 @@
+# =============================================================================
+# bootc-image-builder config.toml
+# Colosseum EKS Node — Fedora 44 → AMI
+#
+# Usage:
+#   podman run --rm -it --privileged \
+#     --pull=newer \
+#     --security-opt label=type:unconfined_t \
+#     -v $HOME/.aws:/root/.aws:ro \
+#     -v $(pwd)/config.toml:/config.toml:ro \
+#     -v /var/lib/containers/storage:/var/lib/containers/storage \
+#     quay.io/centos-bootc/bootc-image-builder:latest \
+#       --type ami \
+#       --config /config.toml \
+#       --aws-ami-name colosseum-eks-node-f44 \
+#       --aws-bucket <your-ami-bucket> \
+#       --aws-region us-east-1 \
+#       ghcr.io/davdunc/colosseum-eks-node:f44
+# =============================================================================
+
+[customizations]
+
+# ---------------------------------------------------------------------------
+# Kernel command line additions
+# These are applied to the bootloader configuration in the disk image.
+# ---------------------------------------------------------------------------
+[customizations.kernel]
+append = "nvme_core.io_timeout=4294967295 systemd.unified_cgroup_hierarchy=1 net.ifnames=0 biosdevname=0"
+
+# ---------------------------------------------------------------------------
+# Disk layout
+# EKS nodes need adequate space for container images and kubelet data.
+# A 30 GiB root is a reasonable minimum; resize at launch via EBS if needed.
+# ---------------------------------------------------------------------------
+[[customizations.disk.partitions]]
+mountpoint = "/"
+minsize = "30 GiB"
+
+# ---------------------------------------------------------------------------
+# Default user for SSH access (key injection via EC2; no password)
+# The 'fedora' user is the cloud default on Fedora Cloud images.
+# ---------------------------------------------------------------------------
+[[customizations.user]]
+name = "fedora"
+groups = ["wheel", "sudo"]
+# SSH key injected by cloud-init from EC2 instance metadata; no key here.
+
+# ---------------------------------------------------------------------------
+# Services — ensure these are enabled/disabled in the final disk image.
+# (Redundant with Containerfile RUN systemctl enable/disable, but explicit.)
+# ---------------------------------------------------------------------------
+[customizations.services]
+enabled  = ["containerd", "kubelet", "amazon-ssm-agent", "sshd", "cloud-init"]
+disabled = ["nm-cloud-setup", "nm-cloud-setup.timer"]

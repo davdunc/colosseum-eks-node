@@ -1,0 +1,38 @@
+# /etc/containerd/config.toml
+# Colosseum EKS Node — containerd 2.x configuration
+#
+# Key requirements for EKS:
+#   - SystemdCgroup = true  (Fedora 44 uses cgroup v2; must match kubelet)
+#   - sandbox_image set to EKS pause image for the target region/k8s version
+#   - snapshotter = "overlayfs" (default; good on ext4 and xfs)
+
+version = 3
+
+[grpc]
+  address = "/run/containerd/containerd.sock"
+
+[plugins]
+  [plugins."io.containerd.cri.v1.runtime"]
+    sandbox_image = "602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/pause:3.10"
+
+    [plugins."io.containerd.cri.v1.runtime".containerd]
+      snapshotter = "overlayfs"
+      default_runtime_name = "runc"
+
+      [plugins."io.containerd.cri.v1.runtime".containerd.runtimes]
+        [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc]
+          runtime_type = "io.containerd.runc.v2"
+
+          [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc.options]
+            SystemdCgroup = true
+
+    # Registry mirrors — point to ECR pull-through cache if desired
+    [plugins."io.containerd.cri.v1.runtime".registry]
+      [plugins."io.containerd.cri.v1.runtime".registry.mirrors]
+        # Uncomment and fill to use ECR pull-through cache:
+        # [plugins."io.containerd.cri.v1.runtime".registry.mirrors."public.ecr.aws"]
+        #   endpoint = ["https://<account>.dkr.ecr.us-east-1.amazonaws.com"]
+
+[metrics]
+  address = "127.0.0.1:1338"
+  grpc_histogram = false

@@ -1,0 +1,53 @@
+---
+# =============================================================================
+# EKS Node Bootstrap — nodeConfig.yaml (nodeadm schema)
+# Used as EC2 launch template UserData for Colosseum EKS node groups.
+#
+# This replaces the legacy bootstrap.sh approach.
+# Required for Kubernetes 1.32+ (AL2 bootstrap.sh is end-of-life).
+#
+# In your Terraform launch template:
+#   user_data = base64encode(templatefile("nodeconfig.yaml", {
+#     cluster_name      = var.cluster_name
+#     cluster_endpoint  = module.eks.cluster_endpoint
+#     cluster_ca        = module.eks.cluster_certificate_authority_data
+#     cluster_dns_ip    = "172.20.0.10"
+#   }))
+#
+# IMPORTANT: Set HttpPutResponseHopLimit=2 in the launch template metadata
+# options so pods can reach IMDS for credentials.
+# =============================================================================
+apiVersion: node.eks.aws/v1alpha1
+kind: NodeConfig
+spec:
+  cluster:
+    name: "${cluster_name}"
+    apiServerEndpoint: "${cluster_endpoint}"
+    certificateAuthority: "${cluster_ca}"
+    cidr: "172.20.0.0/16"
+
+  kubelet:
+    config:
+      # cgroup v2 / systemd driver — must match containerd config
+      cgroupDriver: systemd
+      # Graceful shutdown: give pods 30s to terminate cleanly
+      shutdownGracePeriod: 30s
+      shutdownGracePeriodCriticalPods: 10s
+      # Reserve resources for OS/system daemons (tune to instance type)
+      systemReserved:
+        cpu: "100m"
+        memory: "100Mi"
+        ephemeral-storage: "1Gi"
+      kubeReserved:
+        cpu: "100m"
+        memory: "200Mi"
+        ephemeral-storage: "1Gi"
+      # Eviction thresholds
+      evictionHard:
+        memory.available: "100Mi"
+        nodefs.available: "10%"
+        nodefs.inodesFree: "5%"
+    flags:
+      # EKS VPC CNI requires this for pod network routing
+      - "--node-ip=$(curl -s -H 'X-aws-ec2-metadata-token: $(curl -s -X PUT http://169.254.169.254/latest/api/token -H X-aws-ec2-metadata-token-ttl-seconds:21600)' http://169.254.169.254/latest/meta-data/local-ipv4)"
+      - "--container-runtime-endpoint=unix:///run/containerd/containerd.sock"
